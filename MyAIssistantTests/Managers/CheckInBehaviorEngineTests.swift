@@ -32,8 +32,14 @@ final class CheckInBehaviorEngineTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// Inserts a preference. By default it also inserts a `CheckInBehavior`
+    /// row last calculated *yesterday*. A brand-new behavior row created by
+    /// the engine is stamped `lastCalculatedDate = Date()` and is skipped
+    /// that same day (see `testFirstRunCreatesBehaviorButDefersCalculationToNextDay`),
+    /// so without a stale row `recalculateIfNeeded()` would compute nothing.
     @discardableResult
-    private func addPreference(_ time: CheckInTime, hour: Int? = nil, minute: Int = 0, enabled: Bool = true) -> CheckInPreference {
+    private func addPreference(_ time: CheckInTime, hour: Int? = nil, minute: Int = 0, enabled: Bool = true,
+                               seedStaleBehavior: Bool = true) -> CheckInPreference {
         let pref = CheckInPreference(
             windowRaw: time.rawValue,
             isEnabled: enabled,
@@ -41,6 +47,12 @@ final class CheckInBehaviorEngineTests: XCTestCase {
             customMinute: minute
         )
         context.insert(pref)
+        if seedStaleBehavior {
+            context.insert(CheckInBehavior(
+                windowRaw: time.rawValue,
+                lastCalculatedDate: calendar.date(byAdding: .day, value: -1, to: Date())!
+            ))
+        }
         try? context.save()
         return pref
     }
@@ -169,8 +181,24 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         XCTAssertTrue(try suggestions().isEmpty)
     }
 
+    /// Pins current behaviour: `fetchOrCreateBehavior` stamps a new row
+    /// `lastCalculatedDate = Date()`, so the first recalculation the day a
+    /// window's row is created is a no-op. Stats only appear the next day.
+    /// If that changes deliberately, update this test.
+    func testFirstRunCreatesBehaviorButDefersCalculationToNextDay() throws {
+        addPreference(.morning, seedStaleBehavior: false)
+        addCompletedRecord(.morning, daysAgo: 1, hour: 8)
+
+        sut.recalculateIfNeeded()
+
+        let b = try XCTUnwrap(behavior(for: .morning), "engine should create the behavior row")
+        XCTAssertEqual(b.totalCompleted, 0)
+        XCTAssertEqual(b.consecutiveSkips, 0)
+        XCTAssertTrue(try suggestions().isEmpty, "no suggestion on the first day")
+    }
+
     func testRecalculateSkipsWindowAlreadyCalculatedToday() throws {
-        addPreference(.morning)
+        addPreference(.morning, seedStaleBehavior: false)
         let existing = CheckInBehavior(windowRaw: CheckInTime.morning.rawValue, totalCompleted: 99, lastCalculatedDate: Date())
         context.insert(existing)
         try context.save()
@@ -183,7 +211,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testRecalculateRunsAgainWhenLastCalculatedYesterday() throws {
-        addPreference(.morning)
+        addPreference(.morning, seedStaleBehavior: false)
         let stale = CheckInBehavior(
             windowRaw: CheckInTime.morning.rawValue,
             totalCompleted: 99,
