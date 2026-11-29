@@ -18,7 +18,17 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     private var sut: CheckInBehaviorEngine!
     private let calendar = Calendar.current
 
+    /// `applySuggestion` (via `syncWidgetData`) writes the real App Group
+    /// `enabledCheckInWindows` key, which the in-memory SwiftData container
+    /// does not isolate. Snapshot it in setUp and restore it in tearDown so
+    /// test preferences never leak into the simulator's widget data.
+    private static let widgetWindowsKey = "enabledCheckInWindows"
+    private var appGroupDefaults: UserDefaults?
+    private var savedWidgetWindows: Any?
+
     override func setUp() async throws {
+        appGroupDefaults = UserDefaults(suiteName: AppConstants.appGroupID)
+        savedWidgetWindows = appGroupDefaults?.object(forKey: Self.widgetWindowsKey)
         container = try TestModelContainer.create()
         context = container.mainContext
         sut = CheckInBehaviorEngine(modelContext: context)
@@ -28,6 +38,13 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         sut = nil
         context = nil
         container = nil
+        if let savedWidgetWindows {
+            appGroupDefaults?.set(savedWidgetWindows, forKey: Self.widgetWindowsKey)
+        } else {
+            appGroupDefaults?.removeObject(forKey: Self.widgetWindowsKey)
+        }
+        appGroupDefaults = nil
+        savedWidgetWindows = nil
     }
 
     // MARK: - Helpers
@@ -39,7 +56,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     /// so without a stale row `recalculateIfNeeded()` would compute nothing.
     @discardableResult
     private func addPreference(_ time: CheckInTime, hour: Int? = nil, minute: Int = 0, enabled: Bool = true,
-                               seedStaleBehavior: Bool = true) -> CheckInPreference {
+                               seedStaleBehavior: Bool = true) throws -> CheckInPreference {
         let pref = CheckInPreference(
             windowRaw: time.rawValue,
             isEnabled: enabled,
@@ -53,17 +70,17 @@ final class CheckInBehaviorEngineTests: XCTestCase {
                 lastCalculatedDate: calendar.date(byAdding: .day, value: -1, to: Date())!
             ))
         }
-        try? context.save()
+        try context.save()
         return pref
     }
 
     /// Completed check-in `daysAgo` days before today, at hour:minute local.
-    private func addCompletedRecord(_ time: CheckInTime, daysAgo: Int, hour: Int, minute: Int = 0) {
+    private func addCompletedRecord(_ time: CheckInTime, daysAgo: Int, hour: Int, minute: Int = 0) throws {
         let today = calendar.startOfDay(for: Date())
         let day = calendar.date(byAdding: .day, value: -daysAgo, to: today)!
         let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
         context.insert(CheckInRecord(timeSlot: time, date: date, completed: true))
-        try? context.save()
+        try context.save()
     }
 
     private func behavior(for time: CheckInTime) throws -> CheckInBehavior? {
@@ -98,18 +115,18 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         XCTAssertEqual(sut.allPreferences().count, CheckInTime.allCases.count)
     }
 
-    func testSeedDoesNothingWhenUserAlreadyHasPreferences() {
-        addPreference(.night)
+    func testSeedDoesNothingWhenUserAlreadyHasPreferences() throws {
+        try addPreference(.night)
         sut.seedDefaultPreferencesIfNeeded()
         XCTAssertEqual(sut.allPreferences().map(\.windowRaw), [CheckInTime.night.rawValue])
     }
 
     // MARK: - Preference queries
 
-    func testActivePreferencesExcludesDisabledAndSortsByHour() {
-        addPreference(.night)
-        addPreference(.morning)
-        addPreference(.midday, enabled: false)
+    func testActivePreferencesExcludesDisabledAndSortsByHour() throws {
+        try addPreference(.night)
+        try addPreference(.morning)
+        try addPreference(.midday, enabled: false)
 
         XCTAssertEqual(sut.activePreferences().map(\.windowRaw),
                        [CheckInTime.morning.rawValue, CheckInTime.night.rawValue])
@@ -126,9 +143,9 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testRecalculateComputesStatsAndQuietlyAdjustsSmallDrift() throws {
-        let pref = addPreference(.morning) // scheduled 8:00
+        let pref = try addPreference(.morning) // scheduled 8:00
         for daysAgo in 1...7 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8, minute: 30)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8, minute: 30)
         }
 
         sut.recalculateIfNeeded()
@@ -153,10 +170,10 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testRecalculateIgnoresRecordsOutsideRollingWindowAndOtherSlots() throws {
-        addPreference(.morning)
-        addCompletedRecord(.morning, daysAgo: 2, hour: 8)
-        addCompletedRecord(.morning, daysAgo: AppConstants.behaviorWindowDays + 3, hour: 8) // too old
-        addCompletedRecord(.night, daysAgo: 1, hour: 22) // other window
+        try addPreference(.morning)
+        try addCompletedRecord(.morning, daysAgo: 2, hour: 8)
+        try addCompletedRecord(.morning, daysAgo: AppConstants.behaviorWindowDays + 3, hour: 8) // too old
+        try addCompletedRecord(.night, daysAgo: 1, hour: 22) // other window
         context.insert(CheckInRecord(timeSlot: .morning, date: calendar.date(byAdding: .day, value: -1, to: Date())!, completed: false)) // not completed
         try context.save()
 
@@ -168,9 +185,9 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testConsecutiveSkipsCountBackFromYesterdayToLastCompletion() throws {
-        addPreference(.morning)
-        addCompletedRecord(.morning, daysAgo: 5, hour: 8)
-        addCompletedRecord(.morning, daysAgo: 6, hour: 8)
+        try addPreference(.morning)
+        try addCompletedRecord(.morning, daysAgo: 5, hour: 8)
+        try addCompletedRecord(.morning, daysAgo: 6, hour: 8)
 
         sut.recalculateIfNeeded()
 
@@ -186,8 +203,8 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     /// window's row is created is a no-op. Stats only appear the next day.
     /// If that changes deliberately, update this test.
     func testFirstRunCreatesBehaviorButDefersCalculationToNextDay() throws {
-        addPreference(.morning, seedStaleBehavior: false)
-        addCompletedRecord(.morning, daysAgo: 1, hour: 8)
+        try addPreference(.morning, seedStaleBehavior: false)
+        try addCompletedRecord(.morning, daysAgo: 1, hour: 8)
 
         sut.recalculateIfNeeded()
 
@@ -198,11 +215,11 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testRecalculateSkipsWindowAlreadyCalculatedToday() throws {
-        addPreference(.morning, seedStaleBehavior: false)
+        try addPreference(.morning, seedStaleBehavior: false)
         let existing = CheckInBehavior(windowRaw: CheckInTime.morning.rawValue, totalCompleted: 99, lastCalculatedDate: Date())
         context.insert(existing)
         try context.save()
-        addCompletedRecord(.morning, daysAgo: 1, hour: 8)
+        try addCompletedRecord(.morning, daysAgo: 1, hour: 8)
 
         sut.recalculateIfNeeded()
 
@@ -211,7 +228,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testRecalculateRunsAgainWhenLastCalculatedYesterday() throws {
-        addPreference(.morning, seedStaleBehavior: false)
+        try addPreference(.morning, seedStaleBehavior: false)
         let stale = CheckInBehavior(
             windowRaw: CheckInTime.morning.rawValue,
             totalCompleted: 99,
@@ -219,7 +236,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         )
         context.insert(stale)
         try context.save()
-        addCompletedRecord(.morning, daysAgo: 1, hour: 8)
+        try addCompletedRecord(.morning, daysAgo: 1, hour: 8)
 
         sut.recalculateIfNeeded()
 
@@ -229,7 +246,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     // MARK: - Suggestion generation
 
     func testNeverCompletedWindowProducesDisableSuggestion() throws {
-        addPreference(.morning)
+        try addPreference(.morning)
 
         sut.recalculateIfNeeded()
 
@@ -243,7 +260,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testDisabledWindowGetsNoSuggestionOrRecalculation() throws {
-        addPreference(.morning, enabled: false)
+        try addPreference(.morning, enabled: false)
 
         sut.recalculateIfNeeded()
 
@@ -252,9 +269,9 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testLargeDriftProducesAdjustTimeSuggestionWithoutMovingPreference() throws {
-        let pref = addPreference(.morning) // 8:00
+        let pref = try addPreference(.morning) // 8:00
         for daysAgo in 1...6 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 10)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 10)
         }
 
         sut.recalculateIfNeeded()
@@ -270,9 +287,9 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testDriftNeedsAtLeastFiveCompletions() throws {
-        let pref = addPreference(.morning)
+        let pref = try addPreference(.morning)
         for daysAgo in 1...4 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 10)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 10)
         }
 
         sut.recalculateIfNeeded()
@@ -282,11 +299,11 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testQuietAdjustSkippedWhenItWouldCollideWithAnotherWindow() throws {
-        let morning = addPreference(.morning) // 8:00, users actually check in 8:20
-        addPreference(.midday, hour: 8, minute: 40) // 20 min from 8:20 → conflict
+        let morning = try addPreference(.morning) // 8:00, users actually check in 8:20
+        try addPreference(.midday, hour: 8, minute: 40) // 20 min from 8:20 → conflict
         for daysAgo in 1...6 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8, minute: 20)
-            addCompletedRecord(.midday, daysAgo: daysAgo, hour: 8, minute: 40)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8, minute: 20)
+            try addCompletedRecord(.midday, daysAgo: daysAgo, hour: 8, minute: 40)
         }
 
         sut.recalculateIfNeeded()
@@ -297,7 +314,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testExistingPendingSuggestionBlocksNewOnesAndBecomesActive() throws {
-        addPreference(.morning) // would otherwise yield a disable suggestion
+        try addPreference(.morning) // would otherwise yield a disable suggestion
         let existing = CheckInSuggestion(type: .addWindow, reason: "existing", suggestedHour: 15)
         context.insert(existing)
         try context.save()
@@ -309,7 +326,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testDismissedSuggestionInCooldownIsNotReissued() throws {
-        addPreference(.morning)
+        try addPreference(.morning)
         let dismissed = CheckInSuggestion(
             type: .disableWindow,
             targetWindowRaw: CheckInTime.morning.rawValue,
@@ -327,7 +344,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testDismissedSuggestionPastCooldownIsReissued() throws {
-        addPreference(.morning)
+        try addPreference(.morning)
         context.insert(CheckInSuggestion(
             type: .disableWindow,
             targetWindowRaw: CheckInTime.morning.rawValue,
@@ -343,13 +360,13 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testOrganicClusterAwayFromScheduledWindowsSuggestsAddWindow() throws {
-        addPreference(.morning) // 8:00, healthy and on time
+        try addPreference(.morning) // 8:00, healthy and on time
         for daysAgo in 1...7 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8)
         }
         // 5 unscheduled check-ins around 3 PM (afternoon slot has no preference).
         for daysAgo in 1...AppConstants.organicClusterMinCount {
-            addCompletedRecord(.afternoon, daysAgo: daysAgo, hour: 15, minute: 10)
+            try addCompletedRecord(.afternoon, daysAgo: daysAgo, hour: 15, minute: 10)
         }
 
         sut.recalculateIfNeeded()
@@ -364,17 +381,17 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testClusterBelowThresholdOrNearScheduledWindowIsIgnored() throws {
-        addPreference(.morning)
+        try addPreference(.morning)
         for daysAgo in 1...7 {
-            addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8)
+            try addCompletedRecord(.morning, daysAgo: daysAgo, hour: 8)
         }
         // 9 AM is within 1h of the 8 AM window → not organic.
         for daysAgo in 1...6 {
-            addCompletedRecord(.midday, daysAgo: daysAgo, hour: 9)
+            try addCompletedRecord(.midday, daysAgo: daysAgo, hour: 9)
         }
         // One short of the threshold at 3 PM.
         for daysAgo in 1..<AppConstants.organicClusterMinCount {
-            addCompletedRecord(.afternoon, daysAgo: daysAgo, hour: 15)
+            try addCompletedRecord(.afternoon, daysAgo: daysAgo, hour: 15)
         }
 
         sut.recalculateIfNeeded()
@@ -385,7 +402,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     // MARK: - Suggestion actions
 
     func testApplyDisableSuggestionDisablesWindow() throws {
-        let pref = addPreference(.morning)
+        let pref = try addPreference(.morning)
         let s = CheckInSuggestion(type: .disableWindow, targetWindowRaw: CheckInTime.morning.rawValue, reason: "r")
         context.insert(s)
 
@@ -396,8 +413,8 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         XCTAssertNil(sut.activeSuggestion)
     }
 
-    func testApplyAdjustTimeSuggestionMovesWindow() {
-        let pref = addPreference(.morning)
+    func testApplyAdjustTimeSuggestionMovesWindow() throws {
+        let pref = try addPreference(.morning)
         let s = CheckInSuggestion(type: .adjustTime, targetWindowRaw: CheckInTime.morning.rawValue,
                                   reason: "r", suggestedHour: 9, suggestedMinute: 45)
         context.insert(s)
@@ -410,7 +427,7 @@ final class CheckInBehaviorEngineTests: XCTestCase {
     }
 
     func testApplyAddWindowSuggestionCreatesUserPreference() throws {
-        addPreference(.morning)
+        try addPreference(.morning)
         let s = CheckInSuggestion(type: .addWindow, reason: "r", suggestedHour: 15, suggestedMinute: 0)
         context.insert(s)
 
@@ -425,8 +442,8 @@ final class CheckInBehaviorEngineTests: XCTestCase {
         XCTAssertEqual(s.status, .accepted)
     }
 
-    func testApplySuggestionForMissingWindowOnlyMarksAccepted() {
-        let pref = addPreference(.morning)
+    func testApplySuggestionForMissingWindowOnlyMarksAccepted() throws {
+        let pref = try addPreference(.morning)
         let s = CheckInSuggestion(type: .disableWindow, targetWindowRaw: "Gone", reason: "r")
         context.insert(s)
 
