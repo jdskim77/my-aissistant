@@ -27,7 +27,13 @@ enum TestModelContainer {
             UserDimensionPreference.self,
             // NudgeEngine persists/fetches Nudge rows; without it every
             // insert/fetch in NudgeEngineTests silently no-ops.
-            Nudge.self
+            Nudge.self,
+            // CheckInBehaviorEngine's models — the last three SchemaV1 types
+            // that were missing. TestModelContainerTests keeps this list in
+            // parity with SchemaV1.models.
+            CheckInPreference.self,
+            CheckInBehavior.self,
+            CheckInSuggestion.self
         ])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [config])
