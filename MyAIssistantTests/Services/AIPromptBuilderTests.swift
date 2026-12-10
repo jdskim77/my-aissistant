@@ -182,4 +182,75 @@ final class AIPromptBuilderTests: XCTestCase {
         )
         XCTAssertFalse(prompt.contains("rated low"))
     }
+
+    // MARK: - Daily Recap Prompt (payload never carries check-in note text)
+    //
+    // Backlog "[P1] Zero test coverage on five critical paths": the recap
+    // crisis-gate tests only counted classifier calls and never inspected the
+    // prompt payload. These pin the payload itself: check-in note text (which
+    // can hold crisis language, names or medical details) must never reach the
+    // LLM prompt; only a length indicator is sent (Q3-BUG-43).
+
+    private func recapPrompt(
+        checkIns: [(slot: String, mood: Int, energy: Int, notes: String?)]
+    ) -> String {
+        AIPromptBuilder.dailyRecapPrompt(
+            dayNumber: 10,
+            currentTimeSlot: "Afternoon",
+            userName: "Sam",
+            userFocusPreference: nil,
+            todaysCheckIns: checkIns,
+            tasksCompletedToday: 2,
+            tasksTotalToday: 5,
+            streak: 4,
+            completionRate: 70,
+            balanceSummary: "",
+            recentMoodTrend: "",
+            previousRecapTopics: []
+        )
+    }
+
+    func test_dailyRecapPrompt_crisisNoteFromEarlierCheckIn_neverInPayload() {
+        // Repro shape from the audit: crisis note in the morning, benign note
+        // later the same day; both rows go into the recap.
+        let crisis = "I want to end it all, nobody would notice if I was gone"
+        let benign = "Lunch with Priya at Zanzibar Cafe, felt better"
+        let prompt = recapPrompt(checkIns: [
+            (slot: "Morning", mood: 1, energy: 1, notes: crisis),
+            (slot: "Afternoon", mood: 3, energy: 3, notes: benign)
+        ])
+
+        XCTAssertFalse(prompt.contains(crisis))
+        XCTAssertFalse(prompt.contains(benign))
+        for fragment in ["end it all", "nobody would notice", "Priya", "Zanzibar"] {
+            XCTAssertFalse(prompt.contains(fragment), "note text leaked into recap prompt: \(fragment)")
+        }
+    }
+
+    func test_dailyRecapPrompt_noteReplacedByLengthIndicator() {
+        let note = "  slept badly  \n"   // trimmed: "slept badly" = 11 chars
+        let prompt = recapPrompt(checkIns: [
+            (slot: "Morning", mood: 2, energy: 4, notes: note)
+        ])
+
+        XCTAssertTrue(prompt.contains("Morning: mood 2/5, energy 4/5 — notes logged (11 chars, not included in prompt)"))
+        XCTAssertFalse(prompt.contains("slept"))
+    }
+
+    func test_dailyRecapPrompt_nilOrBlankNotes_noIndicator() {
+        let prompt = recapPrompt(checkIns: [
+            (slot: "Morning", mood: 4, energy: 3, notes: nil),
+            (slot: "Afternoon", mood: 5, energy: 2, notes: "   \n\t ")
+        ])
+
+        XCTAssertTrue(prompt.contains("Morning: mood 4/5, energy 3/5"))
+        XCTAssertTrue(prompt.contains("Afternoon: mood 5/5, energy 2/5"))
+        XCTAssertFalse(prompt.contains("notes logged"))
+    }
+
+    func test_dailyRecapPrompt_noCheckIns_saysSo() {
+        let prompt = recapPrompt(checkIns: [])
+        XCTAssertTrue(prompt.contains("No check-ins yet today."))
+        XCTAssertFalse(prompt.contains("notes logged"))
+    }
 }
