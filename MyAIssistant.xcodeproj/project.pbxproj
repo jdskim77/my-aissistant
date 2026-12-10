@@ -186,6 +186,8 @@
 		9E041B8BA14C4DA5889F3947 /* KeywordCrisisClassifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9997C6DC34814A548ECB22B5 /* KeywordCrisisClassifierTests.swift */; };
 				4FBB6B88613196CE688ED1C8 /* NudgeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56487F52708C1F5AB3A37F5B /* NudgeEngineTests.swift */; };
 				7C3A9E21B4D05F6A8E1C2D40 /* WatchSyncManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3A9E21B4D05F6A8E1C2D3F /* WatchSyncManagerTests.swift */; };
+		3684C1F14A7B4582E5BC4284 /* TestModelContainerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625BD84B22C8A58C2BC65750 /* TestModelContainerTests.swift */; };
+		EAC7B6BDD47B5F22D413EFFF /* CheckInBehaviorEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA7B2B60FA217AF7F94EA25 /* CheckInBehaviorEngineTests.swift */; };
 		29BDD0824209C786C9D2039F /* ThrivnBackendServiceAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62AB70B38D9BC96FEDA00F04 /* ThrivnBackendServiceAuthTests.swift */; };
 				F5BFF11912597B76E5DE051A /* ChatManagerErrorUXTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A4FEBCFECED7744AEAD1333 /* ChatManagerErrorUXTests.swift */; };
 				3DA3E0AE53CF44FF96322078 /* ChatManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EE14EAC142843BA94368939 /* ChatManagerTests.swift */; };
@@ -519,6 +521,8 @@
 		9997C6DC34814A548ECB22B5 /* KeywordCrisisClassifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordCrisisClassifierTests.swift; sourceTree = "<group>"; };
 				56487F52708C1F5AB3A37F5B /* NudgeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudgeEngineTests.swift; sourceTree = "<group>"; };
 				7C3A9E21B4D05F6A8E1C2D3F /* WatchSyncManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncManagerTests.swift; sourceTree = "<group>"; };
+		625BD84B22C8A58C2BC65750 /* TestModelContainerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestModelContainerTests.swift; sourceTree = "<group>"; };
+		7EA7B2B60FA217AF7F94EA25 /* CheckInBehaviorEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInBehaviorEngineTests.swift; sourceTree = "<group>"; };
 		62AB70B38D9BC96FEDA00F04 /* ThrivnBackendServiceAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThrivnBackendServiceAuthTests.swift; sourceTree = "<group>"; };
 				2A4FEBCFECED7744AEAD1333 /* ChatManagerErrorUXTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatManagerErrorUXTests.swift; sourceTree = "<group>"; };
 				4EE14EAC142843BA94368939 /* ChatManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatManagerTests.swift; sourceTree = "<group>"; };
@@ -1173,6 +1177,7 @@
 								4B9AB4A4599A4C67A69ADB00 /* MessageGroupingTests.swift */,
 								56487F52708C1F5AB3A37F5B /* NudgeEngineTests.swift */,
 				7C3A9E21B4D05F6A8E1C2D3F /* WatchSyncManagerTests.swift */,
+				7EA7B2B60FA217AF7F94EA25 /* CheckInBehaviorEngineTests.swift */,
 							);
 							path = Managers;
 							sourceTree = "<group>";
@@ -1203,6 +1208,7 @@
 			isa = PBXGroup;
 			children = (
 				B900000001000000 /* TestModelContainer.swift */,
+				625BD84B22C8A58C2BC65750 /* TestModelContainerTests.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -1799,6 +1805,8 @@
 								B1472F8369E6D495F83E015E /* WatchScheduleDataTests.swift in Sources */,
 								4FBB6B88613196CE688ED1C8 /* NudgeEngineTests.swift in Sources */,
 				7C3A9E21B4D05F6A8E1C2D40 /* WatchSyncManagerTests.swift in Sources */,
+				3684C1F14A7B4582E5BC4284 /* TestModelContainerTests.swift in Sources */,
+				EAC7B6BDD47B5F22D413EFFF /* CheckInBehaviorEngineTests.swift in Sources */,
 							);
 							runOnlyForDeploymentPostprocessing = 0;
 						};
